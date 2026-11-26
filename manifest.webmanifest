@@ -1,8 +1,7 @@
 {
-  "name": "Casa da Impressora - OS e Loca\u00e7\u00e3o",
+  "name": "Casa da Impressora - OS e Locação",
   "short_name": "CI App",
-  "description": "App de ordens de servi\u00e7o, loca\u00e7\u00e3o e clientes da Casa da Impressora",
-  "id": "./app.html",
+  "description": "App de ordens de serviço, locação e clientes da Casa da Impressora",
   "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
@@ -10,23 +9,8 @@
   "background_color": "#e65c00",
   "theme_color": "#0f1b33",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
