@@ -1062,6 +1062,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
               <option value="COL">Coleta</option>
             </select>
             <div class="tb-right">
+              <button class="btn" onclick="_relayPuxar(true)" title="Buscar o que os técnicos informaram no app">🔄 Resultados dos técnicos</button>
               <button class="btn btn-or" onclick="openModal('modal-os',null)">+ Nova OS</button>
             </div>
           </div>
@@ -2015,6 +2016,33 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
       <input id="mos-acess" placeholder="Ex: Tampa acrílica, cabo alimentação, toner..." style="width:100%">
     </div>
     <div class="form-group ff"><label>Observações</label><textarea id="mos-obs" rows="2" placeholder="Observações gerais..." style="resize:vertical"></textarea></div>
+    <div class="form-group ff" style="border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.06);border-radius:10px;padding:12px 14px">
+      <div style="font-size:12px;font-weight:700;color:#16a34a;margin-bottom:8px;letter-spacing:.3px">📲 APP DO TÉCNICO — atendimento externo</div>
+      <label>Serviço a fazer (instruções ao técnico)</label>
+      <textarea id="mos-serv" rows="2" placeholder="Ex.: Trocar fusor da HP P1102W e testar impressão." style="resize:vertical"></textarea>
+      <div style="display:grid;grid-template-columns:2fr 1.2fr 1fr;gap:8px;margin-top:8px">
+        <div><label>Técnico</label><input id="mos-tec" list="dl-mos-tec" placeholder="Nome do técnico" oninput="_osAppTecTel()"></div>
+        <div><label>Data do atendimento</label><input type="date" id="mos-ag-data"></div>
+        <div><label>Hora</label><input type="time" id="mos-ag-hora"></div>
+      </div>
+      <div style="margin-top:8px"><label>WhatsApp do técnico</label><input id="mos-tec-tel" type="tel" placeholder="(51) 99999-9999"></div>
+      <datalist id="dl-mos-tec"></datalist>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12px;font-weight:600;cursor:pointer"><input type="checkbox" id="mos-wa" style="width:auto"> Avisar o técnico também por WhatsApp</label>
+      <div id="mos-app-hint" style="font-size:11px;color:var(--text2);margin-top:6px"></div>
+      <div id="mos-app-res"></div>
+      <details id="relay-det" style="margin-top:10px;border-top:1px dashed rgba(34,197,94,.4);padding-top:8px">
+        <summary style="font-size:12px;font-weight:700;color:#16a34a;cursor:pointer">⚙️ Envio automático (configurar uma vez)</summary>
+        <div style="font-size:11px;color:var(--text2);margin:6px 0">Cole aqui o <b>código de conexão</b> do servidor (ou o endereço e a senha). Depois disso a OS vai para o app do técnico sozinha, com aviso no celular, e o resultado volta sozinho.</div>
+        <label>Código de conexão (ou endereço do servidor)</label><input id="relay-url" placeholder="CI1.xxxxxxxx...  ou  https://...supabase.co/functions/v1/relay">
+        <label style="margin-top:6px">Senha do servidor (deixe em branco se usou o código)</label><input id="relay-key" placeholder="senha de acesso">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn btn-xs" onclick="_relaySalvar()">💾 Salvar e testar</button>
+          <button type="button" class="btn btn-xs" onclick="_relayLinkTec()">🔗 Link de configuração do técnico</button>
+          <button type="button" class="btn btn-xs" onclick="_relayPuxar(true)">🔄 Buscar resultados</button>
+        </div>
+        <div id="relay-msg" style="font-size:12px;margin-top:6px"></div>
+      </details>
+    </div>
     <div class="form-group"><label>Mão de Obra (R$)</label><input id="mos-mo" type="number" placeholder="0.00"></div>
     <div class="form-group"><label>Peças (R$)</label><input id="mos-pc" type="number" placeholder="0.00"></div>
   </div>
@@ -2034,6 +2062,10 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
       <button onclick="salvarOSeImprimir('eq')"
         style="display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid rgba(168,85,247,.35);background:rgba(168,85,247,.12);color:#c084fc;font-size:12px;font-weight:600;cursor:pointer">
         🔧 Via Técnica
+      </button>
+      <button onclick="enviarOSApp()"
+        style="display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.14);color:#16a34a;font-size:12px;font-weight:700;cursor:pointer">
+        📲 App do Técnico
       </button>
     </div>
     <!-- Lado direito: Fechar + Salvar -->
@@ -4456,7 +4488,7 @@ function openModal(id,idx){
   // Zera o vínculo "OS originada de conversa da IA" sempre que o modal de OS for
   // aberto; criarOSdaConversa() re-marca esse vínculo logo em seguida, então só
   // fica de fato marcado quando a OS realmente veio de uma conversa do Atendimento.
-  if (id === 'modal-os') window._iaOrigemConversaIdx = null;
+  if (id === 'modal-os') { window._iaOrigemConversaIdx = null; if (idx == null) _osAppPreencher(null); else { _osAppDatalist(); _relayUi(S.ordens[idx]); } }
   const overlay = g(id);
   overlay.classList.add('open');
   // Corrige rolagem: garante que o modal sempre abra do início,
@@ -4483,6 +4515,7 @@ function novaOSdoCliente(idx){
   if(g('mos-obs'))     g('mos-obs').value='';
   g('mos-mo').value=''; g('mos-pc').value='';
   ['toner','color','fonte','tampa','regua','sup','cabo-al','cabo-co','fita'].forEach(a=>{const e=g('ac-'+a);if(e)e.checked=false;});
+  _osAppPreencher(null);
   g('modal-os').classList.add('open');
 }
 
@@ -4504,10 +4537,11 @@ function renderOS() {
     <td class="muted">${o.data||''}</td>
     <td>${esc(o.cliente||'—')}</td>
     <td style='color:var(--text2)'>${esc((o.equip||'')+(o.modelo?' '+o.modelo:''))}</td>
-    <td>${badge(o.status||'ORC')}</td>
+    <td>${badge(o.status||'ORC')}${_osAppBadge(o)}</td>
     <td style="display:flex;gap:4px">
       <button class="btn btn-xs" onclick="editOS(${S.ordens.indexOf(o)})">Editar</button>
       <button class="btn btn-xs" style="background:rgba(168,85,247,.12);color:#a855f7;border-color:rgba(168,85,247,.3)" onclick="abrirImpressaoOS(${S.ordens.indexOf(o)})" title="Imprimir / Enviar OS">🖨</button>
+      <button class="btn btn-xs" style="background:rgba(34,197,94,.14);color:#16a34a;border-color:rgba(34,197,94,.4)" onclick="enviarOSApp(${S.ordens.indexOf(o)})" title="Enviar ao técnico (App)">📲</button>
       <button class="btn btn-xs btn-gr" onclick="goPage('teleentrega',{os:'${o.os}',status:'${o.status||'POR'}'})" title="WhatsApp">✉</button>
       <button class="btn btn-xs btn-bl" onclick="goPage('financeiro',{openEntrada:true,desc:'OS ${o.os} - ${(o.cliente||'').substring(0,20)}'})" title="Lançar pagamento">R$</button>
     </td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nenhuma OS.</td></tr>';
@@ -4660,6 +4694,7 @@ function editOS(idx){
   const AMAP={'toner':'Toner/Cart.Preto','color':'Kit Color','fonte':'Manopla/Fonte','tampa':'Tampa Acrílica','regua':'Régua Acrílica','sup':'Sup.F.Solta','cabo-al':'Cabo Alimentação','cabo-co':'Cabo Comunicação','fita':'Fita/Cartucho'};
   Object.entries(AMAP).forEach(([k,v])=>{const e=g('ac-'+k);if(e)e.checked=(o.acessorios||[]).includes(v);});
   g('mos-title').textContent='Editar OS '+o.os;
+  _osAppPreencher(o);
   g('modal-os').classList.add('open');
 }
 function coletarDadosOS(){
@@ -4676,7 +4711,11 @@ function coletarDadosOS(){
     acessorios: g('mos-acess')?.value.trim()||'',
     obs:      g('mos-obs')?.value.trim()||'',
     mo:       g('mos-mo').value,
-    pecas:    g('mos-pc').value
+    pecas:    g('mos-pc').value,
+    servico:  g('mos-serv')?.value.trim()||'',
+    tecnico:  g('mos-tec')?.value.trim()||'',
+    agData:   g('mos-ag-data')?.value||'',
+    agHora:   g('mos-ag-hora')?.value||''
   };
 }
 
@@ -4712,6 +4751,217 @@ function saveOS(){
   // Salva mas NÃO fecha o modal
   salvarDadosOS();
 }
+
+
+// ═══ INTEGRAÇÃO OS → APP DO TÉCNICO ═══
+function _osAppTels(){ try{ return JSON.parse(localStorage.getItem('cdi_tec_tel')||'{}')||{}; }catch(e){ return {}; } }
+function _osAppDatalist(){
+  const dl=g('dl-mos-tec'); if(!dl) return;
+  const nomes={};
+  (S.usuarios||[]).filter(u=>u.perfil==='tecnico').forEach(u=>{ if(u.nome) nomes[u.nome]=1; });
+  (S.ordens||[]).forEach(o=>{ if(o.tecnico) nomes[o.tecnico]=1; });
+  Object.keys(_osAppTels()).forEach(n=>nomes[n]=1);
+  dl.innerHTML=Object.keys(nomes).sort().map(n=>'<option value="'+esc(n)+'">').join('');
+}
+function _osAppTecTel(){
+  const n=(g('mos-tec')?.value||'').trim(), t=_osAppTels()[n];
+  if(t && g('mos-tec-tel')) g('mos-tec-tel').value=t;
+}
+function _osAppPreencher(o){
+  _osAppDatalist();
+  if(g('mos-serv')) g('mos-serv').value=o?(o.servico||''):'';
+  if(g('mos-tec')) g('mos-tec').value=o?(o.tecnico||''):'';
+  if(g('mos-ag-data')) g('mos-ag-data').value=o?(o.agData||''):'';
+  if(g('mos-ag-hora')) g('mos-ag-hora').value=o?(o.agHora||''):'';
+  if(g('mos-tec-tel')) g('mos-tec-tel').value='';
+  _osAppTecTel();
+  _relayUi(o);
+}
+function _b64u(bytes){ let s=''; for(let i=0;i<bytes.length;i++) s+=String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+async function _osAppEmpacota(obj){
+  const bytes=new TextEncoder().encode(JSON.stringify(obj));
+  if(window.CompressionStream){ try{ const cs=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')); return 'z'+_b64u(new Uint8Array(await new Response(cs).arrayBuffer())); }catch(e){} }
+  return 'j'+_b64u(bytes);
+}
+function _osAppNorm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim(); }
+function _osAppSnapCli(nome){
+  const n=_osAppNorm(nome);
+  const c=(S.clientes||[]).find(x=>_osAppNorm(x.nome)===n)||(S.clientes||[]).find(x=>x.fantasia&&_osAppNorm(x.fantasia)===n);
+  if(!c) return null;
+  const s={}; ['nome','fantasia','contato','tel1','tel2','tel3','cep','endereco','numero','complemento','bairro','cidade','uf','instMesmoEnd','endInstalacao'].forEach(k=>{ if(c[k]!==undefined) s[k]=c[k]; });
+  return s;
+}
+function _osAppEndereco(c){
+  if(!c) return '';
+  const ei=c.endInstalacao;
+  if(ei && c.instMesmoEnd===false && (ei.end||ei.cep)){
+    return [[ei.end,ei.num,ei.comp].filter(Boolean).join(', '), [ei.bai,(ei.cid&&ei.uf)?ei.cid+' - '+ei.uf:(ei.cid||ei.uf||'')].filter(Boolean).join(', '), ei.cep?('CEP '+ei.cep):''].filter(Boolean).join(' — ');
+  }
+  return [[c.endereco,c.numero,c.complemento].filter(Boolean).join(', '), [c.bairro,(c.cidade&&c.uf)?c.cidade+' - '+c.uf:(c.cidade||c.uf||'')].filter(Boolean).join(', '), c.cep?('CEP '+c.cep):''].filter(Boolean).join(' — ');
+}
+function _osAppIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function _osAppDataBR(iso){ const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?m[3]+'/'+m[2]+'/'+m[1]:''; }
+async function enviarOSApp(idx){
+  let o;
+  if(idx==null){
+    const osNum=salvarDadosOS(); if(!osNum) return;
+    o=S.ordens.find(x=>x.os==osNum);
+  } else { o=S.ordens[idx]; }
+  if(!o) return;
+  const tec=(o.tecnico||'').trim();
+  if(!tec){
+    toast('Informe o técnico em "📲 App do Técnico" e tente de novo.','err');
+    if(idx!=null){ editOS(idx); }
+    return;
+  }
+  // telefone do técnico: do campo (se o modal está aberto nesta OS) ou do que já foi guardado
+  const tels=_osAppTels();
+  const campo=(idx==null)?(g('mos-tec-tel')?.value||'').trim():'';
+  if(campo){ tels[tec]=campo; try{ localStorage.setItem('cdi_tec_tel',JSON.stringify(tels)); }catch(e){} }
+  const tel=tels[tec]||'';
+  const usaRelay=!!_relayCfg();
+  let querWA=!usaRelay || (idx==null && !!g('mos-wa')?.checked);
+  let w=null;
+  if(querWA) w=window.open('','_blank');   // abre já, antes de qualquer espera (evita bloqueio de pop-up)
+  const agora=new Date().toISOString();
+  o.appHist=o.appHist||[];
+  const desc=[];
+  if(o.servico) desc.push('SERVIÇO A FAZER: '+o.servico);
+  if(o.def_rel||o.desc) desc.push('Defeito relatado: '+(o.def_rel||o.desc));
+  if(o.def_con) desc.push('Defeito constatado: '+o.def_con);
+  if(o.acessorios) desc.push('Acessórios: '+(Array.isArray(o.acessorios)?o.acessorios.join(', '):o.acessorios));
+  if(o.obs) desc.push('Obs.: '+o.obs);
+  const equip=[o.equip,o.modelo].filter(Boolean).join(' ')+(o.serie?' • Série '+o.serie:'');
+  const dataIso=o.agData||_osAppIso(new Date());
+  const resumo=(o.enviadoApp?'Reenviada ao técnico (dados atualizados)':'OS emitida no sistema')+' • Técnico: '+tec+' • '+_osAppDataBR(dataIso)+(o.agHora?' '+o.agHora:'');
+  o.appHist.push({ts:agora,tipo:o.enviadoApp?'editada':'criada',texto:resumo+(o.enviadoApp?'':'\n'+(o.servico||o.def_rel||o.desc||'')),por:(S.currentUser&&S.currentUser.nome)||'Escritório'});
+  const cli=_osAppSnapCli(o.cliente);
+  const payload={v:1,os:[{id:'crm'+o.os,num:String(o.os),origem:'crm',clienteNome:o.cliente,data:dataIso,hora:o.agHora||'',tipo:(o.status==='ENT'?'Entrega':'Manutenção'),
+    tecnico:tec,equipamento:equip,descricao:desc.join('\n')||'(sem descrição)',cli:cli,status:'aberta',historico:o.appHist,criadoEm:o.appHist[0].ts,atualizadoEm:agora}]};
+  const base=new URL('app.html',location.href).href;
+  let enviouAuto=false;
+  if(usaRelay){
+    try{ await _relayReq({action:'push',lado:'c',os:JSON.parse(JSON.stringify(payload.os))}); enviouAuto=true; }
+    catch(e){
+      toast('⚠️ Não consegui enviar automático ('+(e.message||'falha')+'). Verifique a internet e a configuração ⚙️.','err');
+      if(!querWA){ querWA=true; w=window.open('','_blank'); }
+    }
+  }
+  if(querWA){
+    const end=_osAppEndereco(cli);
+    const cab='🛠️ *OS '+o.os+'* — '+o.cliente+'\n📅 '+_osAppDataBR(dataIso)+(o.agHora?' às '+o.agHora:'')+'\n🔧 '+payload.os[0].tipo+(equip?' • '+equip:'')+'\n📝 '+desc.join('\n')+(end?'\n📍 '+end:'');
+    const rodape=enviouAuto?('\n\n✅ A OS já está no seu app. Abra:\n'+base):('\n\n👉 Abra no app e atenda:\n'+base+'#os='+await _osAppEmpacota(payload));
+    let d=(tel||'').replace(/\D/g,''); if(d && d.length<=11) d='55'+d;
+    const url='https://wa.me/'+(d||'')+'?text='+encodeURIComponent(cab+rodape);
+    if(w){ w.location.href=url; } else if(!usaRelay){ window.location.href=url; }
+  }
+  if(enviouAuto||querWA){
+    o.enviadoApp=agora; saveAll();
+    if(g('modal-os')?.classList.contains('open')) _relayUi(o);
+    renderOS();
+    toast(enviouAuto?('✅ OS '+o.os+' enviada automaticamente ao app de '+tec+'.'):('📲 OS '+o.os+' enviada para '+tec+' (WhatsApp).'),'ok');
+  }
+}
+
+// ═══ RELAY (envio automático CRM ⇄ app do técnico) ═══
+const _RELAY_OK=/^https:\/\/([a-z0-9]+\.supabase\.co\/functions\/v1\/relay|script\.google\.com\/macros\/s\/.+\/exec)$/;
+function _relayEntrada(url,key){
+  url=String(url||'').trim(); key=String(key||'').trim();
+  if(/^CI1\./.test(url)){ try{ const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(url.slice(4).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))); return {url:j.u||'',key:j.k||''}; }catch(e){ return {url:'',key:''}; } }
+  return {url:url,key:key};
+}
+function _relayCfg(){ try{ const c=JSON.parse(localStorage.getItem('cdi_relay')||'null'); return (c&&c.url&&c.key)?c:null; }catch(e){ return null; } }
+async function _relayReq(body){
+  const c=_relayCfg(); if(!c) throw new Error('não configurado');
+  const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({k:c.key},body)),signal:ctl.signal});
+    const j=await r.json();
+    if(!j||!j.ok) throw new Error(j&&j.erro==='senha'?'senha incorreta':(j&&j.erro)||'falha');
+    return j;
+  } finally { clearTimeout(tm); }
+}
+const _OS_APP_ST={aberta:'Aberta',andamento:'Em andamento',realizada:'Realizada',nao_realizada:'Não realizada',cancelada:'Cancelada'};
+function _osAppBadge(o){
+  if(o.appStatus){
+    const cor=o.appStatus==='realizada'?'#16a34a':(o.appStatus==='nao_realizada'||o.appStatus==='cancelada')?'#dc2626':o.appStatus==='andamento'?'#ea580c':'#2563eb';
+    return ' <span title="Situação informada pelo técnico" style="font-size:10px;font-weight:700;color:'+cor+';border:1px solid '+cor+';border-radius:10px;padding:1px 6px;white-space:nowrap">📲 '+(_OS_APP_ST[o.appStatus]||o.appStatus)+'</span>';
+  }
+  if(o.enviadoApp) return ' <span title="Enviada ao app do técnico" style="font-size:10px;font-weight:700;color:#2563eb;border:1px solid #2563eb;border-radius:10px;padding:1px 6px;white-space:nowrap">📲 Enviada</span>';
+  return '';
+}
+function _relayUi(o){
+  const c=_relayCfg();
+  if(g('relay-url')) g('relay-url').value=c?c.url:'';
+  if(g('relay-key')) g('relay-key').value=c?c.key:'';
+  if(g('mos-wa')) g('mos-wa').checked=!c;
+  if(g('mos-wa')) g('mos-wa').parentElement.style.display=c?'flex':'none';
+  if(g('mos-app-hint')) g('mos-app-hint').innerHTML=c
+    ?'Clique em <b>📲 App do Técnico</b> no rodapé: a OS vai <b>sozinha</b> para o app do técnico (ele vê assim que abrir o app). Marque o WhatsApp se quiser avisá-lo também.'
+    :'Preencha e clique em <b>📲 App do Técnico</b> no rodapé: o WhatsApp abre com a OS e o link para o técnico abrir no app. (Para envio sem link, configure o ⚙️ abaixo.)';
+  const box=g('mos-app-res'); if(!box) return;
+  if(o && o.appStatus){
+    const ev=(o.appHist||[]).filter(e=>e.tipo!=='criada'&&e.tipo!=='editada').slice(-4).reverse();
+    box.innerHTML='<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.7);border:1px solid rgba(34,197,94,.4);font-size:12px;line-height:1.5">'+
+      '📥 <b>Resultado do técnico:</b> '+esc(_OS_APP_ST[o.appStatus]||o.appStatus)+(o.appData?' • '+esc(_osAppDataBR(o.appData))+(o.appHora?' '+esc(o.appHora):''):'')+
+      (o.appResultado?'<div style="margin-top:4px;white-space:pre-wrap"><b>Relatório:</b> '+esc(o.appResultado)+'</div>':'')+
+      (ev.length?'<div style="margin-top:4px;color:var(--text2)">'+ev.map(e=>'• '+esc(new Date(e.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))+' — '+esc(e.tipo)+(e.por?' ('+esc(e.por)+')':'')).join('<br>')+'</div>':'')+'</div>';
+  } else box.innerHTML='';
+}
+async function _relaySalvar(){
+  const ent=_relayEntrada(g('relay-url')?.value,g('relay-key')?.value), url=ent.url, key=ent.key, m=g('relay-msg');
+  if(!_RELAY_OK.test(url)){ m.style.color='#dc2626'; m.textContent='Código ou endereço inválido. Cole o código de conexão que começa com CI1. (ou o endereço https://...supabase.co/functions/v1/relay).'; return; }
+  if(!key){ m.style.color='#dc2626'; m.textContent='Digite a senha do script.'; return; }
+  const ant=localStorage.getItem('cdi_relay');
+  try{ localStorage.setItem('cdi_relay',JSON.stringify({url:url,key:key,desde:''})); }catch(e){}
+  m.style.color='var(--text2)'; m.textContent='Testando...';
+  try{ await _relayReq({action:'ping'}); m.style.color='#16a34a'; m.textContent='✅ Conectado! O envio automático está ligado.'; _relayUi(null); if(g('relay-det')) g('relay-det').open=true; }
+  catch(e){
+    try{ if(ant) localStorage.setItem('cdi_relay',ant); else localStorage.removeItem('cdi_relay'); }catch(x){}
+    m.style.color='#dc2626'; m.textContent='❌ Não conectou: '+(e.message||'falha')+'. Confira o código (ou endereço e senha) e a internet.';
+  }
+}
+async function _relayLinkTec(){
+  const c=_relayCfg(), m=g('relay-msg');
+  if(!c){ m.style.color='#dc2626'; m.textContent='Salve e teste a configuração primeiro.'; return; }
+  const cfg={u:c.url,k:c.key,g:(typeof GAS_URL!=='undefined'?GAS_URL:'')||localStorage.getItem('gas_url')||''};
+  const link=new URL('app.html',location.href).href+'#rl='+_b64u(new TextEncoder().encode(JSON.stringify(cfg)));
+  const tel=(g('mos-tec-tel')?.value||'').trim();
+  const txt='📲 *App de Ordens de Serviço — Casa da Impressora*\n\nToque neste link UMA vez para configurar seu app. Depois entre com seu usuário e senha do sistema:\n'+link;
+  try{ await navigator.clipboard.writeText(link); }catch(e){}
+  let d=tel.replace(/\D/g,''); if(d&&d.length<=11) d='55'+d;
+  window.open('https://wa.me/'+d+'?text='+encodeURIComponent(txt),'_blank');
+  m.style.color='#16a34a'; m.textContent='✅ Link aberto no WhatsApp (e copiado). Mande para o técnico — ele só precisa tocar uma vez.';
+}
+let _relayBusy=false;
+async function _relayPuxar(manual){
+  const c=_relayCfg();
+  if(!c){ if(manual) toast('Configure o envio automático primeiro (⚙️ na caixa verde da OS).','err'); return; }
+  if(_relayBusy) return; _relayBusy=true;
+  try{
+    const j=await _relayReq({action:'pull',lado:'t',desde:c.desde||''});
+    const msgs=[];
+    (j.os||[]).forEach(x=>{
+      if(!x||!String(x.id||'').startsWith('crm')) return;
+      const o=S.ordens.find(a=>'crm'+a.os===x.id); if(!o) return;
+      if((x.atualizadoEm||'')<=(o.appAtual||'')) return;
+      const mudouSt=o.appStatus!==x.status;
+      o.appStatus=x.status||''; o.appResultado=x.resultado||''; o.appConcluidoEm=x.concluidoEm||''; o.appData=x.data||''; o.appHora=x.hora||''; o.appAtual=x.atualizadoEm||'';
+      o.appHist=o.appHist||[]; const ch={}; o.appHist.forEach(e=>{ ch[e.ts+'|'+e.tipo+'|'+e.texto]=1; });
+      (x.historico||[]).forEach(e=>{ if(!ch[e.ts+'|'+e.tipo+'|'+e.texto]) o.appHist.push(e); });
+      o.appHist.sort((a,b)=>a.ts<b.ts?-1:1);
+      if(mudouSt) msgs.push('OS '+o.os+': '+(_OS_APP_ST[o.appStatus]||o.appStatus));
+      else msgs.push('OS '+o.os+' atualizada');
+      if(g('modal-os')?.classList.contains('open')) _relayUi(o);
+    });
+    try{ const cc=_relayCfg(); if(cc&&j.agora){ cc.desde=j.agora; localStorage.setItem('cdi_relay',JSON.stringify(cc)); } }catch(e){}
+    if(msgs.length){ saveAll(); renderOS(); toast('📥 Técnico informou — '+msgs.join(' • '),'ok'); }
+    else if(manual) toast('Nenhuma novidade dos técnicos.','ok');
+  }catch(e){ if(manual) toast('Não consegui buscar: '+(e.message||'falha'),'err'); }
+  finally{ _relayBusy=false; }
+}
+setInterval(()=>{ if(document.visibilityState==='visible' && S.currentUser && _relayCfg()) _relayPuxar(false); },60000);
+setTimeout(()=>{ if(S.currentUser && _relayCfg()) _relayPuxar(false); },8000);
 
 function salvarOSeTeleEntrega(){
   const osNum = salvarDadosOS();
