@@ -1806,6 +1806,8 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
             </div>
             <div style="display:flex;gap:8px;margin-bottom:6px">
               <button class="btn btn-or" onclick="baixarBackupLocal()">⬇️ Baixar backup local (.json)</button>
+              <button class="btn" onclick="document.getElementById('restaurar-arq').click()">⬆️ Restaurar de arquivo de backup (.json)</button>
+              <input type="file" id="restaurar-arq" accept=".json,application/json" style="display:none" onchange="restaurarDeArquivo(this)">
             </div>
             <div id="backup-local-status" style="font-size:13px;margin-bottom:10px;display:none"></div>
             <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
@@ -6330,6 +6332,17 @@ async function loadFromServer() {
     if (res.code === 401) { GAS_TOKEN=''; localStorage.removeItem('gas_token'); return false; }
     if (res.ok && res.data && Object.keys(res.data).length > 0) {
       const d = res.data;
+      // ── TRAVA: a nuvem tem bem MENOS dados que este navegador? (pode ser cópia antiga) ──
+      const _nn=a=>Array.isArray(a)?a.length:0;
+      const _nC=_nn(d.clientes), _lC=_nn(S.clientes), _nK=_nn(d.comodato), _lK=_nn(S.comodato);
+      if ((_lC > _nC*1.1+2) || (_lK > _nK*1.1+2)) {
+        const usarNuvem = confirm('⚠️ ATENÇÃO\n\nA nuvem (Google Drive) tem MENOS dados do que este navegador:\n• Nuvem: '+_nC+' clientes, '+_nK+' contratos\n• Este navegador: '+_lC+' clientes, '+_lK+' contratos\n\nPode ser uma cópia ANTIGA da nuvem.\n\nOK = usar a nuvem mesmo assim (SUBSTITUI os dados deste navegador)\nCancelar = manter os dados deste navegador (recomendado) e atualizar a nuvem com eles');
+        if (!usarNuvem) {
+          console.warn('[GAS] Nuvem com menos dados — mantendo os dados do navegador e atualizando a nuvem.');
+          await saveToServer();
+          return false;
+        }
+      }
       S.clientes  = d.clientes  || S.clientes;
       S.ordens    = d.ordens    || S.ordens;
       S.fila      = d.fila      || S.fila;
@@ -12429,6 +12442,31 @@ function baixarBackupLocal(){
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     msg('✓ Backup baixado: '+arquivo+' — '+n('clientes')+' clientes, '+n('ordens')+' OS, '+n('comodato')+' contratos, '+n('orcamentos')+' orçamentos.',true);
   }catch(e){ console.error(e); msg('Erro ao gerar o backup. Tente de novo.',false); }
+}
+// Restaura os dados a partir de um arquivo baixado por "Baixar backup local".
+function restaurarDeArquivo(input){
+  var st=document.getElementById('backup-local-status');
+  function msg(t,ok){ if(st){st.style.display='block';st.style.color=ok?'var(--green)':'var(--red)';st.textContent=t;} }
+  var f=input.files&&input.files[0]; if(!f) return;
+  var rd=new FileReader();
+  rd.onerror=function(){ msg('Não consegui ler o arquivo.',false); input.value=''; };
+  rd.onload=function(){
+    try{
+      var txt=String(rd.result||''), d=JSON.parse(txt);
+      if(!d||!Array.isArray(d.clientes)) throw new Error('formato');
+      var n=function(o,k){return Array.isArray(o&&o[k])?o[k].length:0;};
+      var at={}; try{ at=JSON.parse(localStorage.getItem('cdi_v3')||'{}'); }catch(e){}
+      var resumo=function(o){ return n(o,'clientes')+' clientes, '+n(o,'ordens')+' OS, '+n(o,'comodato')+' contratos, '+n(o,'orcamentos')+' orçamentos, '+n(o,'equipamentos')+' equipamentos'; };
+      if(!confirm('RESTAURAR ESTE BACKUP?\n\nNO ARQUIVO:\n'+resumo(d)+'\n\nAGORA NO SISTEMA:\n'+resumo(at)+'\n\nOs dados atuais serão substituídos (uma cópia deles fica guardada neste navegador). Se a nuvem estiver ligada, ela também passará a ter os dados do arquivo.')){ input.value=''; return; }
+      try{ localStorage.setItem('cdi_v3_antes_restaurar',localStorage.getItem('cdi_v3')||''); }catch(e){}
+      try{ pendenteSave=false; }catch(e){}            // impede que os dados atuais (antigos) subam para a nuvem
+      localStorage.setItem('cdi_v3',txt);
+      try{ if(localStorage.getItem('gas_url')) localStorage.setItem('cdi_pending_sync','1'); }catch(e){}   // na próxima abertura, ENVIA o arquivo para a nuvem antes de ler a nuvem
+      msg('✓ Backup restaurado ('+resumo(d)+'). Recarregando...',true);
+      setTimeout(function(){ location.reload(); },900);
+    }catch(e){ console.error(e); msg('Este arquivo não parece ser um backup do sistema.',false); input.value=''; }
+  };
+  rd.readAsText(f);
 }
 </script>
 
